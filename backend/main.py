@@ -432,10 +432,14 @@ def confirm_order(user_id: str):
     }
 
     return {
-        "confirmation_id": confirmation_id,
-        "total": total,
-        "message": "Please review this order and confirm before placing it."
-    }
+    "user_id": user_id,
+    "items": user_cart,
+    "subtotal": total - 30,
+    "delivery_fee": 30,
+    "grand_total": total,
+    "confirmation_id": confirmation_id,
+    "message": "Please review and confirm your order."
+}
 
 @app.post("/order/place/{user_id}")
 def place_order(user_id: str, confirmation_id: str):
