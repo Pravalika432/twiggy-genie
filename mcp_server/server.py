@@ -2,9 +2,18 @@ import os
 import uvicorn
 from starlette.middleware.cors import CORSMiddleware
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 import requests
 
-mcp = FastMCP("Twiggy Genie")
+mcp = FastMCP(
+    "Twiggy Genie",
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=[
+            "twiggy-genie-mcp-qmd2.onrender.com",
+            "twiggy-genie-mcp-qmd2.onrender.com:*"
+        ]
+    )
+)
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
@@ -116,4 +125,8 @@ if __name__ == "__main__":
         expose_headers=["Mcp-Session-Id", "MCP-Protocol-Version"]
     )
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", 8001)))
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", 8001))
+    )
