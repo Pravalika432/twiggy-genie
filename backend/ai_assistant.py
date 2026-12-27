@@ -2,6 +2,7 @@
 import os
 import json
 import logging
+import traceback
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -30,8 +31,7 @@ MCP_SERVER_URL = os.getenv(
 
 gemini = (
     genai.Client(api_key=GEMINI_API_KEY)
-    if GEMINI_API_KEY
-    else None
+    if GEMINI_API_KEY else None
 )
 
 
@@ -45,7 +45,23 @@ class ChatRequest(BaseModel):
 
 
 # --------------------------------------------------
-# GEMINI TOOL DECLARATIONS
+# ERROR DETAILS
+# --------------------------------------------------
+
+def get_root_error(error):
+    """Extract nested errors from ExceptionGroup."""
+
+    if hasattr(error, "exceptions"):
+        return " | ".join(
+            get_root_error(exc)
+            for exc in error.exceptions
+        )
+
+    return f"{type(error).__name__}: {str(error)}"
+
+
+# --------------------------------------------------
+# MCP TOOL DECLARATIONS
 # --------------------------------------------------
 
 def make_function_declarations(mcp_tools):
@@ -77,9 +93,7 @@ def make_function_declarations(mcp_tools):
 def extract_tool_result(result):
 
     if getattr(result, "isError", False):
-        return {
-            "error": "MCP tool execution failed."
-        }
+        return {"error": "MCP tool execution failed"}
 
     output = []
 
@@ -89,7 +103,6 @@ def extract_tool_result(result):
 
             try:
                 output.append(json.loads(item.text))
-
             except (ValueError, TypeError):
                 output.append(item.text)
 
@@ -101,7 +114,7 @@ def extract_tool_result(result):
 
 async def run_mcp_tool(session, name, arguments):
 
-    logger.info("Calling MCP tool: %s", name)
+    logger.info("Calling tool: %s", name)
     logger.info("Arguments: %s", arguments)
 
     result = await session.call_tool(
@@ -111,7 +124,7 @@ async def run_mcp_tool(session, name, arguments):
 
     output = extract_tool_result(result)
 
-    logger.info("MCP result: %s", output)
+    logger.info("Tool output: %s", output)
 
     return output
 
@@ -123,76 +136,41 @@ async def run_mcp_tool(session, name, arguments):
 def get_system_instruction(user_id, tool_names):
 
     return f"""
-You are Twiggy Genie, an intelligent AI food ordering assistant.
+You are Twiggy Genie, an intelligent food ordering assistant.
 
-USER ID:
-{user_id}
+User ID: {user_id}
 
-AVAILABLE MCP TOOLS:
+Available MCP tools:
 {", ".join(tool_names)}
 
-YOUR RESPONSIBILITIES:
-
-1. RESTAURANT SEARCH
-
-When the user asks for restaurants:
-- Always use search_restaurants.
+RESTAURANT SEARCH:
+- Always call search_restaurants for restaurant searches.
 - Extract the city from the user's message.
 - Extract cuisine if mentioned.
-- For vegetarian requests, pass vegetarian=true.
+- For vegetarian requests, pass vegetarian=true
+  if the tool supports it.
 - Never invent restaurant results.
 
-Example:
-User: Find vegetarian restaurants in Mumbai.
+MENUS:
+- Use get_menu to retrieve restaurant menus.
+- Use actual restaurant IDs.
 
-Call:
-search_restaurants(
-    city="Mumbai",
-    vegetarian=true
-)
+CART:
+- Use add_to_cart to add dishes.
+- Use view_cart to display the cart.
+- Pass the correct user ID.
 
-2. MENU
+ORDERS:
+- Use preview_order for order totals.
+- Never place an order without explicit confirmation.
+- Follow the MCP confirmation process.
+- Use track_order and cancel_order when requested.
 
-When the user asks to see a restaurant menu:
-- Use get_menu.
-- Pass the correct restaurant ID.
-- Only show dishes returned by the tool.
-
-3. CART
-
-When the user wants to add food:
-- Use add_to_cart.
-- Pass the user's ID.
-- Pass the dish ID and quantity required by the tool.
-
-When the user asks to see their cart:
-- Use view_cart.
-
-4. ORDER PREVIEW
-
-When the user asks for an order total:
-- Use preview_order.
-- Show the actual returned total.
-
-5. ORDER PLACEMENT
-
-- Never place an order without explicit user confirmation.
-- Follow the confirmation process required by the MCP tools.
-- Never invent confirmation IDs or order IDs.
-
-6. ORDER TRACKING
-
-- Use track_order for tracking.
-- Use cancel_order only when the user asks to cancel.
-
-IMPORTANT RULES:
-
-- Never invent restaurants, prices, menus or order statuses.
+RULES:
+- Never invent prices, menus, restaurants or order IDs.
 - Never claim an action succeeded unless the tool confirms it.
-- Ask a short follow-up if required information is missing.
-- Use the available MCP tools instead of pretending to execute actions.
-- Pass user_id={user_id} whenever a tool requires it.
-- Be friendly, natural and concise.
+- Ask short follow-up questions when necessary.
+- Be friendly and concise.
 """
 
 
@@ -206,7 +184,7 @@ async def ai_chat(request: ChatRequest):
     if not gemini:
         raise HTTPException(
             status_code=500,
-            detail="GEMINI_API_KEY is missing in Render environment."
+            detail="GEMINI_API_KEY is missing."
         )
 
     if not request.message.strip():
@@ -217,45 +195,35 @@ async def ai_chat(request: ChatRequest):
 
     try:
 
-        logger.info("User message: %s", request.message)
-
-        # CONNECT TO MCP SERVER
+        logger.info("Connecting to MCP: %s", MCP_SERVER_URL)
 
         async with streamablehttp_client(
             MCP_SERVER_URL
-        ) as (
-            read_stream,
-            write_stream,
-            _
-        ):
+        ) as (read_stream, write_stream, _):
 
             async with ClientSession(
                 read_stream,
                 write_stream
             ) as session:
 
+                logger.info("Initializing MCP session")
+
                 await session.initialize()
 
-                # DISCOVER AVAILABLE TOOLS
+                # DISCOVER TOOLS
 
-                mcp_response = await session.list_tools()
+                result = await session.list_tools()
 
-                mcp_tools = mcp_response.tools
+                mcp_tools = result.tools
+
+                if not mcp_tools:
+                    raise Exception("MCP server returned no tools")
 
                 tool_names = [
                     tool.name for tool in mcp_tools
                 ]
 
-                logger.info(
-                    "Available MCP tools: %s",
-                    tool_names
-                )
-
-                if not mcp_tools:
-                    raise HTTPException(
-                        status_code=503,
-                        detail="No MCP tools found."
-                    )
+                logger.info("Available tools: %s", tool_names)
 
                 declarations = make_function_declarations(
                     mcp_tools
@@ -263,13 +231,11 @@ async def ai_chat(request: ChatRequest):
 
                 # GEMINI CONFIGURATION
 
-                system_instruction = get_system_instruction(
-                    request.user_id,
-                    tool_names
-                )
-
                 config = types.GenerateContentConfig(
-                    system_instruction=system_instruction,
+                    system_instruction=get_system_instruction(
+                        request.user_id,
+                        tool_names
+                    ),
                     tools=[
                         types.Tool(
                             function_declarations=declarations
@@ -282,16 +248,19 @@ async def ai_chat(request: ChatRequest):
                     types.Content(
                         role="user",
                         parts=[
-                            types.Part(
-                                text=request.message
-                            )
+                            types.Part(text=request.message)
                         ]
                     )
                 ]
 
-                # TOOL CALLING LOOP
+                # AI TOOL-CALLING LOOP
 
                 for iteration in range(6):
+
+                    logger.info(
+                        "Gemini iteration: %s",
+                        iteration + 1
+                    )
 
                     response = gemini.models.generate_content(
                         model="gemini-2.5-flash",
@@ -301,7 +270,7 @@ async def ai_chat(request: ChatRequest):
 
                     if not response.candidates:
                         return {
-                            "reply": "I couldn't generate a response. Please try again."
+                            "reply": "I couldn't generate a response."
                         }
 
                     candidate = response.candidates[0]
@@ -314,28 +283,23 @@ async def ai_chat(request: ChatRequest):
                         if part.function_call
                     ]
 
-                    # NO MORE TOOL CALLS
+                    # FINAL AI RESPONSE
 
                     if not function_calls:
 
                         return {
                             "reply": response.text or
-                            "I couldn't find an answer. Please try again."
+                            "I couldn't find an answer."
                         }
 
                     function_responses = []
 
                     # EXECUTE MCP TOOLS
 
-                    for function_call in function_calls:
+                    for call in function_calls:
 
-                        tool_name = function_call.name
-
-                        arguments = dict(
-                            function_call.args or {}
-                        )
-
-                        # VERIFY TOOL EXISTS
+                        tool_name = call.name
+                        arguments = dict(call.args or {})
 
                         tool_definition = next(
                             (
@@ -348,7 +312,7 @@ async def ai_chat(request: ChatRequest):
                         if not tool_definition:
 
                             tool_result = {
-                                "error": f"Unknown MCP tool: {tool_name}"
+                                "error": "Unknown MCP tool"
                             }
 
                         else:
@@ -357,15 +321,11 @@ async def ai_chat(request: ChatRequest):
                                 tool_definition.inputSchema or {}
                             ).get("properties", {})
 
-                            # AUTOMATIC USER ID
-
                             if "user_id" in properties:
                                 arguments.setdefault(
                                     "user_id",
                                     request.user_id
                                 )
-
-                            # EXECUTE TOOL
 
                             try:
 
@@ -378,11 +338,13 @@ async def ai_chat(request: ChatRequest):
                             except Exception as tool_error:
 
                                 logger.exception(
-                                    "MCP tool failed"
+                                    "MCP tool execution failed"
                                 )
 
                                 tool_result = {
-                                    "error": str(tool_error)
+                                    "error": get_root_error(
+                                        tool_error
+                                    )
                                 }
 
                         function_responses.append(
@@ -402,7 +364,7 @@ async def ai_chat(request: ChatRequest):
                     )
 
                 return {
-                    "reply": "I reached the tool-call limit. Please try a simpler request."
+                    "reply": "Too many tool calls. Please try again."
                 }
 
     except HTTPException:
@@ -410,9 +372,14 @@ async def ai_chat(request: ChatRequest):
 
     except Exception as error:
 
-        logger.exception("Twiggy Genie AI error")
+        root_error = get_root_error(error)
+
+        logger.error(
+            "FULL AI ERROR:\n%s",
+            traceback.format_exc()
+        )
 
         raise HTTPException(
             status_code=502,
-            detail=f"AI assistant error: {str(error)}"
+            detail=root_error
         )
