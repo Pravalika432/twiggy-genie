@@ -18,11 +18,14 @@ mcp = FastMCP(
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
+
 @mcp.tool()
-def search_restaurants(city: str = "", cuisine: str = ""):
-    """
-    Search restaurants by city and cuisine.
-    """
+def search_restaurants(
+    city: str = "",
+    cuisine: str = "",
+    vegetarian: bool = False
+):
+    """Search restaurants by city and cuisine. Set vegetarian=True to return vegetarian restaurants only."""
 
     params = {}
 
@@ -32,12 +35,21 @@ def search_restaurants(city: str = "", cuisine: str = ""):
     if cuisine:
         params["cuisine"] = cuisine
 
-    response = requests.get(
-        f"{API_URL}/search",
-        params=params
-    )
+    if vegetarian:
+        params["vegetarian"] = True
 
-    return response.json()
+    try:
+        response = requests.get(
+            f"{API_URL}/search",
+            params=params,
+            timeout=20
+        )
+        response.raise_for_status()
+        return response.json()
+
+    except requests.RequestException as error:
+        return {"error": str(error)}
+
 
 @mcp.tool()
 def get_menu(restaurant_id: str):
