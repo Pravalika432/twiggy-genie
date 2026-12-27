@@ -1,0 +1,127 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twiggy Genie | AI Food Assistant</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <header class="header">
+        <div class="brand">
+            <span class="brand-icon">🍃</span>
+            <div>
+                <h1>Twiggy Genie</h1>
+                <p>Your AI Food Companion</p>
+            </div>
+        </div>
+        <span class="status">● Online</span>
+    </header>
+
+    <main class="container">
+
+        <section class="hero">
+            <p class="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p>
+            <h2>Craving something delicious?</h2>
+            <p>Discover restaurants, explore menus and order food using AI.</p>
+        </section>
+
+        <section class="search-section">
+            <h2>Find Restaurants</h2>
+
+            <div class="search-grid">
+                <input id="city" type="text" placeholder="City (e.g. Mumbai)">
+                <input id="cuisine" type="text" placeholder="Cuisine (e.g. Biryani)">
+                <button onclick="searchRestaurants()">Search</button>
+            </div>
+
+            <p id="count">Discover your next favourite meal.</p>
+        </section>
+
+        <section class="cart-section">
+            <div class="cart-heading">
+                <h2>🛒 Your Cart</h2>
+                <button class="secondary-button" onclick="viewCart()">
+                    View Cart
+                </button>
+            </div>
+
+            <div class="preferences">
+                <select id="dietPreference">
+                    <option value="veg">Vegetarian</option>
+                    <option value="nonveg">Non-Vegetarian</option>
+                    <option value="eggetarian">Eggetarian</option>
+                    <option value="jain">Jain</option>
+                </select>
+
+                <input id="allergens" type="text"
+                    placeholder="Allergens (comma separated)">
+            </div>
+
+            <div id="cart-content"></div>
+        </section>
+
+        <section class="restaurants-section">
+            <h2>Restaurants for You</h2>
+            <div id="restaurants" class="restaurant-grid">
+                <p class="empty-message">Search to discover restaurants.</p>
+            </div>
+        </section>
+
+        <section class="ai-section">
+            <div class="ai-heading">
+                <div class="ai-avatar">✨</div>
+                <div>
+                    <h2>Ask Twiggy AI</h2>
+                    <p>Your intelligent food ordering assistant</p>
+                </div>
+            </div>
+
+            <div class="suggestions">
+                <button onclick="usePrompt('Find vegetarian food in Mumbai')">
+                    🥗 Vegetarian food
+                </button>
+                <button onclick="usePrompt('Find biryani in Mumbai')">
+                    🍛 Biryani
+                </button>
+                <button onclick="usePrompt('Show my cart')">
+                    🛒 My cart
+                </button>
+            </div>
+
+            <div id="chat-messages" class="chat-messages">
+                <div class="bot-message">
+                    Hey! 👋 I'm Twiggy Genie.
+
+                    Tell me what you're craving. I can help you discover restaurants, explore menus and manage your food orders!
+                </div>
+            </div>
+
+            <div class="chat-input-area">
+                <input
+                    id="ai-message"
+                    type="text"
+                    placeholder="Ask me anything about food..."
+                    autocomplete="off"
+                >
+                <button id="ai-send" onclick="sendAIMessage()">
+                    Send ➤
+                </button>
+            </div>
+
+            <p class="chat-note">
+                Powered by Gemini AI and Model Context Protocol (MCP)
+            </p>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>Made with 💚 by Twiggy Genie</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

@@ -3,3 +3,6 @@ uvicorn
 pydantic
 python-dotenv
 mcp[cli]
+google-genai
+mcp==1.30.0
+httpx

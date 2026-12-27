@@ -485,3 +485,6 @@ def place_order(user_id: str, confirmation_id: str):
         "message": "Order placed successfully!",
         "order": orders[order_id]
     }
+from ai_assistant import router as ai_router
+
+app.include_router(ai_router)
